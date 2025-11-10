@@ -16,6 +16,9 @@ class SkippyCommand:
     special_op: Optional[str] = ""   # e.g., "Update", "Iterate"
     special_op_arg: Optional[str] = ""  # e.g., "$Count"
 
+POST_OP_COMMANDS = "PostOperationCommands"
+POST_OP_DELAY = "PostOperationDelayInSeconds"
+
 class Skippy():
     def __init__(self):
         self.variables = {}
@@ -111,36 +114,65 @@ class Skippy():
                 self.variables["X"]=str(X)
                 # Substitute variables in command text
                 full_command = self._substitute_vars(cmd.command or "")
+                op = cmd.operation.lower()
+                post_cmd_delay = self.variables[POST_OP_DELAY] or ""
+
+                # Check if its a 'X' command i.e. any command that is suffixed with x
+                x_cmd = False
+                if op.endswith("x"):
+                    x_cmd = True
+                    op = op[-1] # Remove x
+
+                response = self._execute_multicmds(full_command, op, post_cmd_delay)
+                # Handle "Update" special operation
+                if cmd.special_op.lower() == "update" and cmd.special_op_arg.startswith("$"):
+                    var_name = cmd.special_op_arg[1:]
+                    self.variables[var_name] = response.strip()
                 
                 print(f"[{i}] {cmd.operation} → {full_command!r}")
-                subcmds = full_command.split(";")
+                if x_cmd:
+                    # Custom wait, if configured
+                    if self.variables[POST_OP_DELAY]:
+                        self._handle_delay(self.variables[POST_OP_DELAY])
 
-                for subcmd in subcmds:
-                    op = cmd.operation.lower()
+                    if self.variables[POST_OP_COMMANDS]:
+                        post_op_cmds = self.variables[POST_OP_COMMANDS]
+                        for post_op_cmd in post_op_cmds:
+                            pass
+                    # Custom post commands, if configured
+                    pass
 
-                    if op == "auto":
-                        # If ends with ?, then query. Else, write.
-                        if subcmd.strip().endswith("?"):
-                            op = "query"
-                        else:
-                            op = "write"
+                if self.variables[""]:
+                    pass
 
-                    # Execute operation
-                    if op == "write":
-                        self.instrument.write(subcmd)
-                    elif op == "query":
-                        response = self.instrument.query(subcmd)
-                        print(f"  Response: {response.strip()}")
-                        # Handle "Update" special operation
-                        if cmd.special_op.lower() == "update" and cmd.special_op_arg.startswith("$"):
-                            var_name = cmd.special_op_arg[1:]
-                            self.variables[var_name] = response.strip()
-                    elif op == "delay":
-                        self._handle_delay(cmd.command)
-                    elif op == "comment":
-                        print(f"  # {cmd.command}")
-                    else:
-                        print(f"⚠️ Unknown operation '{cmd.operation}' — skipping.")
+    def _execute_multicmds(self, multicmds, op, post_cmd_delay_s=""):
+        subcmds = multicmds.split(";")
+        response = ""
+
+        for subcmd in subcmds:
+            if op == "auto":
+                # If ends with ?, then query. Else, write.
+                if subcmd.strip().endswith("?"):
+                    op = "query"
+                else:
+                    op = "write"
+
+            # Execute operation
+            if op == "write":
+                self.instrument.write(subcmd)
+            elif op == "query":
+                response = self.instrument.query(subcmd)
+                print(f"  Response: {response.strip()}")
+            elif op == "delay":
+                self._handle_delay(subcmd)
+            elif op == "comment":
+                print(f"  # {subcmd}")
+            else:
+                print(f"⚠️ Unknown operation '{op}' — skipping.")
+            
+            # Post command delay, if configured
+            self._handle_delay(post_cmd_delay_s)
+        return response.strip()
 
     def _substitute_vars(self, text: str) -> str:
         """Replace $Variable names in a command string with actual values."""
