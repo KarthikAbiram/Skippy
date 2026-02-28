@@ -2,6 +2,7 @@ import time
 import re
 import os
 import io
+import runpy as rp
 from dataclasses import dataclass, field
 from typing import List, Optional, Dict, Tuple
 import csv
@@ -40,6 +41,9 @@ class Skippy():
             self._execute(variables, commands)
         else:
             raise ValueError
+
+    def runpy(self, path):
+        rp.run_path(path)
 
     def _parse_csv(self, path) -> Tuple[Dict[str, str], List[SkippyCommand]]:
             self.variables.clear()
